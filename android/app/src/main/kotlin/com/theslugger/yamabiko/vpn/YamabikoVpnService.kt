@@ -101,12 +101,14 @@ class YamabikoVpnService : VpnService() {
             context: Context,
             config: TunnelConfig,
             appPackages: List<String> = emptyList(),
-            appRoutingMode: String = APP_ROUTING_PROXY_SELECTED
+            appRoutingMode: String = APP_ROUTING_PROXY_SELECTED,
+            waitForNetwork: Boolean = false
         ) {
             val intent = Intent(context, YamabikoVpnService::class.java).apply {
                 action = ACTION_CONNECT
                 putExtra(EXTRA_CONFIG_JSON, json.encodeToString(config))
                 putExtra(EXTRA_APP_ROUTING_MODE, appRoutingMode)
+                putExtra("wait_network", waitForNetwork)
                 putStringArrayListExtra(EXTRA_APP_PACKAGES, ArrayList(appPackages))
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -211,7 +213,11 @@ class YamabikoVpnService : VpnService() {
                 val appPkgs = intent.getStringArrayListExtra(EXTRA_APP_PACKAGES)
                     ?: intent.getStringArrayListExtra(EXTRA_BYPASS_PACKAGES).orEmpty()
                 promoteToForeground("正在连接 ${cfg.name.ifEmpty { cfg.server }}…")
-                serviceExec.execute { startTunnelBlocking(cfg, appPkgs, appMode) }
+                val wait = intent.getBooleanExtra("wait_network", false)
+                serviceExec.execute {
+                    if (wait) awaitNetwork()
+                    startTunnelBlocking(cfg, appPkgs, appMode)
+                }
                 return START_STICKY
             }
             ACTION_CONNECT_MESH -> {
@@ -232,6 +238,24 @@ class YamabikoVpnService : VpnService() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    /** Waits up to 60s after boot until a physical network is available. */
+    private fun awaitNetwork() {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        try {
+            for (i in 0 until 60) {
+                val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+                if (caps != null &&
+                    caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
+                ) break
+                Thread.sleep(1000)
+            }
+            Thread.sleep(3000)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
     }
 
     override fun onRevoke() {

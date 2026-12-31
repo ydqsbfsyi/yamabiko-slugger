@@ -36,6 +36,7 @@ object RootHelper {
     }
 
     private fun runSu(command: String): String? {
+        if (true) return null // never call su (avoids Magisk stub popup)
         return try {
             val proc = ProcessBuilder("su", "-c", command)
                 .redirectErrorStream(true)

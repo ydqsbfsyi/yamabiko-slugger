@@ -143,6 +143,7 @@ fun SettingsScreen(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        BackupSection()
         // 1. Routing Policy, Rules Auto-Update & App Bypass
         SettingsSectionCard("分流策略与规则") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

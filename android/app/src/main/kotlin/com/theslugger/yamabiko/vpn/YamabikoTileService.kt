@@ -74,7 +74,7 @@ class YamabikoTileService : TileService() {
         val tile = qsTile ?: return
         val st = TunnelRuntime.state.value
         val activeName = (application as? YamabikoApp)?.store?.config?.value?.activeNode?.name
-        tile.label = "Yamabiko"
+        tile.label = getString(com.theslugger.yamabiko.R.string.app_name)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             tile.subtitle = when (st.vpnState) {
                 VpnState.CONNECTED -> activeName ?: "已连接"

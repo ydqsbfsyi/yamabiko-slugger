@@ -25,6 +25,14 @@ private data class CachedRulePack(
     val packedBase64: String
 )
 
+@kotlinx.serialization.Serializable
+data class BackupFile(
+    val app: String = "",
+    val nodes: List<NodeConfig>? = null,
+    val activeID: String? = null,
+    val settings: AppConfig? = null
+)
+
 data class RuleStatusInfo(
     val version: String = SplitRules.ruleVersion,
     val cidrCount: Int = SplitRules.cidrCount,
@@ -137,6 +145,35 @@ class NodeStore(context: Context) {
                 tmp.delete()
             }
         } catch (_: Exception) {}
+    }
+
+    fun exportBackup(withNodes: Boolean, withSettings: Boolean): String {
+        val cfg = _config.value
+        return json.encodeToString(
+            BackupFile(
+                app = "yamabiko",
+                nodes = if (withNodes) cfg.nodes else null,
+                activeID = if (withNodes) cfg.activeID else null,
+                settings = if (withSettings) cfg.copy(nodes = emptyList(), activeID = "", deviceTunAddr = "") else null
+            )
+        )
+    }
+
+    /** Replaces the selected parts with the backup's content and reports what was restored. */
+    fun importBackup(text: String, withNodes: Boolean, withSettings: Boolean): String {
+        val backup = json.decodeFromString<BackupFile>(text)
+        require(backup.app == "yamabiko") { "不是本应用的备份文件" }
+        val nodes = if (withNodes) backup.nodes else null
+        val settings = if (withSettings) backup.settings else null
+        require(nodes != null || settings != null) { "备份文件里没有所勾选的内容" }
+        update { old ->
+            var next = settings?.copy(nodes = old.nodes, activeID = old.activeID, deviceTunAddr = old.deviceTunAddr) ?: old
+            if (nodes != null) next = next.copy(nodes = nodes, activeID = backup.activeID ?: "")
+            next
+        }
+        val c = _config.value
+        SplitRules.setCustomRules(c.customRules, legacyDirect = c.customDirectDomains, legacyProxy = c.customProxyDomains)
+        return listOfNotNull(nodes?.let { "${it.size} 个节点" }, settings?.let { "设置" }).joinToString("、")
     }
 
     private fun update(transform: (AppConfig) -> AppConfig) {
